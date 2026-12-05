@@ -340,12 +340,7 @@ public abstract class LevelMixin implements LevelRegionIndex.RegionalLevelAccess
             ticker.tick();
             return;
         }
-        try {
-            ticker.tick();
-        } catch (RuntimeException | Error failure) {
-            throw CompatibilityTicks.blockEntityTickFailure(level.getBlockEntity(pos), ticker,
-                failure);
-        }
+        CompatibilityTicks.tickBlockEntity(level, ticker, pos);
     }
 
     @Override
