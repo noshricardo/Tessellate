@@ -25,6 +25,10 @@ public final class TessellateApi {
         ConcurrentHashMap.newKeySet();
     private static final Set<BlockEntityType<?>> MAIN_THREAD_BLOCK_ENTITY_TYPES =
         ConcurrentHashMap.newKeySet();
+    private static final Set<EntityType<?>> LEARNED_MAIN_THREAD_ENTITY_TYPES =
+            ConcurrentHashMap.newKeySet();
+    private static final Set<BlockEntityType<?>> LEARNED_MAIN_THREAD_BLOCK_ENTITY_TYPES =
+            ConcurrentHashMap.newKeySet();
     private static volatile ConfiguredEntities configuredEntities = configuredEntities(Set.of());
     private static volatile ConfiguredEntities remoteEntities = configuredEntities(Set.of());
     private static volatile ConfiguredBlockEntities remoteBlockEntities =
@@ -62,6 +66,10 @@ public final class TessellateApi {
         if (MAIN_THREAD_ENTITY_TYPES.contains(type)) {
             return true;
         }
+        if (org.texboobcat.tessellate.Config.mainThreadOnChunkMiss
+                && LEARNED_MAIN_THREAD_ENTITY_TYPES.contains(type)) {
+            return true;
+        }
         ConfiguredEntities configured = configuredEntities;
         if (configured.decisions().computeIfAbsent(type, candidate ->
                 configured.ids().contains(BuiltInRegistries.ENTITY_TYPE.getKey(candidate)))) {
@@ -90,6 +98,19 @@ public final class TessellateApi {
         remoteBlockEntities = configuredBlockEntities(ids);
     }
 
+    static void registerLearnedMainThreadEntity(EntityType<?> type) {
+        LEARNED_MAIN_THREAD_ENTITY_TYPES.add(Objects.requireNonNull(type, "type"));
+    }
+
+    static void registerLearnedMainThreadBlockEntity(BlockEntityType<?> type) {
+        LEARNED_MAIN_THREAD_BLOCK_ENTITY_TYPES.add(Objects.requireNonNull(type, "type"));
+    }
+
+    static void clearLearnedMainThreadTypes() {
+        LEARNED_MAIN_THREAD_ENTITY_TYPES.clear();
+        LEARNED_MAIN_THREAD_BLOCK_ENTITY_TYPES.clear();
+    }
+
     private static ConfiguredEntities parseConfiguredEntities(Collection<String> entityIds) {
         Objects.requireNonNull(entityIds, "entityIds");
         Set<ResourceLocation> ids = entityIds.stream()
@@ -105,13 +126,20 @@ public final class TessellateApi {
         if (MAIN_THREAD_BLOCK_ENTITY_TYPES.contains(type)) {
             return true;
         }
+        if (org.texboobcat.tessellate.Config.mainThreadOnChunkMiss
+                && LEARNED_MAIN_THREAD_BLOCK_ENTITY_TYPES.contains(type)) {
+            return true;
+        }
         ConfiguredBlockEntities remote = remoteBlockEntities;
         return remote.decisions().computeIfAbsent(type, candidate ->
             remote.ids().contains(BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(candidate)));
     }
 
     public static boolean hasMainThreadBlockEntityTypes() {
-        return !MAIN_THREAD_BLOCK_ENTITY_TYPES.isEmpty() || !remoteBlockEntities.ids().isEmpty();
+        return !MAIN_THREAD_BLOCK_ENTITY_TYPES.isEmpty()
+                || (org.texboobcat.tessellate.Config.mainThreadOnChunkMiss
+                && !LEARNED_MAIN_THREAD_BLOCK_ENTITY_TYPES.isEmpty())
+                || !remoteBlockEntities.ids().isEmpty();
     }
 
     /** Returns whether the current call is executing inside a Tessellate region scope. */

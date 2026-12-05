@@ -49,11 +49,13 @@ public final class Tessellate {
 
         LifecycleEvent.SERVER_STARTED.register(server -> {
             CompatibilityReporter.setServer(server);
+            LearnedCompatibility.loadAndRegister();
             applyRemoteCompatibilityRules();
         });
 
         LifecycleEvent.SERVER_STOPPED.register(server -> {
             CompatibilityReporter.setServer(null);
+            LearnedCompatibility.clearRuntimeRules();
             RegionWorkers.stop();
             RegionTracker.reset();
             TessellateApiInternal.configureRemoteMainThreadEntities(java.util.List.of());

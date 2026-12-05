@@ -116,12 +116,14 @@ public final class CompatibilityReporter {
         return RemoteRules.EMPTY;
     }
 
-    public static void report(String component, String eventKind, String reason,
+    @Nullable
+    public static Report report(String component, String eventKind, String reason,
                               @Nullable Throwable failure) {
-        report(component, eventKind, reason, failure, null);
+        return report(component, eventKind, reason, failure, null);
     }
 
-    public static void report(String component, String eventKind, String reason,
+    @Nullable
+    public static Report report(String component, String eventKind, String reason,
                               @Nullable Throwable failure,
                               @Nullable String fallbackReasonCode) {
         LOGGER.error("tessellate: {}", reason);
@@ -145,21 +147,28 @@ public final class CompatibilityReporter {
             if (!Config.compatibilityReportEndpoint.isBlank()) {
                 send(report);
             }
+            return report;
         } catch (RuntimeException | LinkageError reportFailure) {
             LOGGER.warn("tessellate: could not create compatibility report", reportFailure);
+            return null;
         }
     }
 
     private static void notifyPlayers(Report report, String reason) {
         MinecraftServer currentServer = server;
-        if (!"serial-fallback".equals(report.eventKind()) || currentServer == null) {
+        boolean serialFallback = "serial-fallback".equals(report.eventKind());
+        boolean mainThreadPin = "main-thread-pin".equals(report.eventKind());
+        if ((!serialFallback && !mainThreadPin) || currentServer == null) {
             return;
         }
         String mod = report.suspect().modId() == null ? "unknown"
             : report.suspect().modId() + " " + report.suspect().modVersion();
-        Component message = Component.literal("Tessellate fell back to serial execution for "
-                + report.component() + ". Suspected mod: " + mod + ". ")
-            .withStyle(ChatFormatting.RED)
+        String messageText = mainThreadPin
+                ? "Tessellate marked " + affectedType(report) + " as main-thread only. Suspected mod: "
+                + mod + ". "
+                : "Tessellate fell back to serial execution for " + report.component()
+                + ". Suspected mod: " + mod + ". ";
+        Component message = Component.literal(messageText).withStyle(ChatFormatting.RED)
             .append(Component.literal("[Copy compatibility report]")
                 .withStyle(style -> style.withColor(ChatFormatting.YELLOW).withUnderlined(true)
                     .withClickEvent(new ClickEvent(ClickEvent.Action.COPY_TO_CLIPBOARD,
@@ -169,10 +178,15 @@ public final class CompatibilityReporter {
     }
 
     static String issueReport(Report report, String reason) {
+        String headline = "main-thread-pin".equals(report.eventKind())
+                ? "Tessellate marked a compatibility type as main-thread only while running `%s`."
+                .formatted(report.component())
+                : "Tessellate fell back to serial execution while running `%s`."
+                .formatted(report.component());
         return """
             ### Tessellate compatibility report
 
-            Tessellate fell back to serial execution while running `%s`.
+                %s
 
             - Suspected mod: `%s` `%s`
             - Minecraft: `%s`
@@ -195,12 +209,22 @@ public final class CompatibilityReporter {
             - Tessellate Discord: https://discord.gg/dPY6zmHtr5
 
             _The suspected mod was detected automatically from the failing stack frame._
-            """.formatted(report.component(), unknown(report.suspect().modId()),
+                """.formatted(headline, unknown(report.suspect().modId()),
                 unknown(report.suspect().modVersion()), report.minecraftVersion(), report.loader(),
                 report.tessellateVersion(), unknown(report.fallbackReasonCode()),
                 unknown(report.failureClass()), unknown(report.suspect().frame()),
                 unknown(report.entityTypeId()), unknown(report.blockEntityTypeId()),
                 report.eventId(), reason);
+    }
+
+    private static String affectedType(Report report) {
+        if (report.entityTypeId() != null) {
+            return "entity " + report.entityTypeId();
+        }
+        if (report.blockEntityTypeId() != null) {
+            return "block entity " + report.blockEntityTypeId();
+        }
+        return "a compatibility type";
     }
 
     private static String unknown(@Nullable String value) {

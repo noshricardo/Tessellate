@@ -11,8 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 class CompatibilityReporterTest {
 
@@ -74,6 +73,21 @@ class CompatibilityReporterTest {
         assertTrue(issue.contains("https://discord.gg/dPY6zmHtr5"));
         assertTrue(issue.contains("Event ID: `event`"));
         assertTrue(issue.contains("Reason: region worker failed"));
+    }
+
+    @Test
+    void mainThreadPinReportExplainsTheCompatibilityAction() {
+        var report = new CompatibilityReporter.Report(
+                "event", "1.2.10", "1.21.1", "fabric", "region-ticking",
+                "main-thread-pin", "unloaded_chunk", "java.lang.Throwable", "example:critter", null,
+                new CompatibilityReporter.Suspect("example", "2.0", "example.Mod.tick(Mod.java:4)"),
+                List.of(new CompatibilityReporter.InstalledMod("example", "2.0")));
+
+        String issue = CompatibilityReporter.issueReport(report, "chunk unavailable");
+
+        assertTrue(issue.contains("marked a compatibility type as main-thread only"));
+        assertFalse(issue.contains("fell back to serial execution"));
+        assertTrue(issue.contains("Affected entity type: `example:critter`"));
     }
 
     @Test

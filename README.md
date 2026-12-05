@@ -239,6 +239,7 @@ diagnostics.
 | `regions.scopedScheduledTicks` | `true` | region-own block/fluid schedulers; false uses one serial fallback child |
 | `regions.scopedBlockEvents` | `true` | region-own block-event callbacks; false uses the serial fallback queue |
 | `compatibility.mainThreadEntities` | `["creaturefeature:toadstool"]` | entity types forced onto the main thread until their mods adopt the compatibility API |
+| `compatibility.mainThreadOnChunkMiss` | `true` | learn a main-thread-only entity/block-entity rule when a worker tick requests an unloaded chunk; skips that tick, while a later miss escalates to serial ticking |
 | `compatibility.forceSerialMods` | `[]` | loaded mod IDs that force serial region ticking for the session |
 | `compatibility.rulesEndpoint` | Tessellate's public rules table | curated compatibility restrictions; blank disables remote rules |
 | `compatibility.rulesApiKey` | public key | read-only rules key; never use a service-role key |
@@ -260,6 +261,13 @@ frame, and the loaded mod inventory; they do not contain raw logs, server addres
 player data. Direct client writes to the report and rule tables are denied; ingestion is limited to
 60 reports per source address and 5,000 reports project-wide per hour. Reports remain untrusted and
 must be reviewed before a maintainer promotes a version-scoped compatibility rule.
+
+With `compatibility.mainThreadOnChunkMiss` enabled, a worker chunk miss during an entity or block-entity
+tick pins that type to the main thread for future ticks and saves the rule under
+`config/tessellate/learned-compat.json`. Tessellate skips the tick that encountered the miss and
+announces the new pin in chat. The matching compatibility report and full local stack trace are saved
+under `config/tessellate/compat-reports/`; a later worker miss for an already-learned type escalates to
+the usual serial fallback. Set the option to `false` to retain the previous fallback behavior.
 
 The reporting service is fail-open. If it is unavailable, Minecraft continues starting and running;
 the failed upload is only logged locally. To self-host the service, run

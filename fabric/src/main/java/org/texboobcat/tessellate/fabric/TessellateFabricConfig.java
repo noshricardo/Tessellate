@@ -30,6 +30,8 @@ public final class TessellateFabricConfig {
                     org.texboobcat.tessellate.Config.DEFAULT_COMPATIBILITY_RULES_ENDPOINT),
                 text(file, "compatibility.rulesApiKey",
                     org.texboobcat.tessellate.Config.DEFAULT_COMPATIBILITY_RULES_API_KEY));
+            org.texboobcat.tessellate.Config.configureMainThreadOnChunkMiss(
+                    readMainThreadOnChunkMiss(file));
             file.save();
         }
     }
@@ -64,6 +66,10 @@ public final class TessellateFabricConfig {
             bool(config, "guard.diagnoseEntitySectionRaces", false),
             bool(config, "guard.strict", false),
             bool(config, "guard.logRegionChanges", false));
+    }
+
+    static boolean readMainThreadOnChunkMiss(com.electronwill.nightconfig.core.Config config) {
+        return bool(config, "compatibility.mainThreadOnChunkMiss", true);
     }
 
     private static boolean bool(com.electronwill.nightconfig.core.Config config, String path,

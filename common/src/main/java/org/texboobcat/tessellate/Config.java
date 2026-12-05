@@ -51,6 +51,7 @@ public final class Config {
     public static boolean directWorkerChunkReads;
     public static boolean parallelNaturalSpawning;
     public static boolean asyncRegionLoops;
+    public static boolean mainThreadOnChunkMiss;
     public static int workerThreads;
     public static boolean threadLocalRandom;
     public static boolean serializeEntityTicks;
@@ -77,10 +78,15 @@ public final class Config {
 
     public static void reset() {
         apply(DEFAULTS);
+        configureMainThreadOnChunkMiss(true);
         configureCompatibility(List.of(), COMPATIBILITY_REPORT_FUNCTION_ENDPOINT,
             DEFAULT_COMPATIBILITY_RULES_API_KEY);
         configureCompatibilityRules(DEFAULT_COMPATIBILITY_RULES_ENDPOINT,
             DEFAULT_COMPATIBILITY_RULES_API_KEY);
+    }
+
+    public static void configureMainThreadOnChunkMiss(boolean enabled) {
+        mainThreadOnChunkMiss = enabled;
     }
 
     public static void configureCompatibility(List<String> serialMods, String reportEndpoint,

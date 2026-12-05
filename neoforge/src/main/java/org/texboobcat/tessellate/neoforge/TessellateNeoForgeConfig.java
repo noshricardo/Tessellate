@@ -212,6 +212,13 @@ public final class TessellateNeoForgeConfig {
             "mods with shared mutable entity-tick state. Prefer upstream thread-safety fixes.")
         .define("compatibility.serializeEntityTicks", false);
 
+    private static final ModConfigSpec.BooleanValue MAIN_THREAD_ON_CHUNK_MISS = BUILDER
+            .comment(
+                    "When an entity or block entity tick needs an unloaded chunk, pin that type to the",
+                    "main thread, skip the failed tick, and save a local compatibility report.",
+                    "A later miss for an already-pinned type falls back to serial region ticking.")
+            .define("compatibility.mainThreadOnChunkMiss", true);
+
     private static final ModConfigSpec.ConfigValue<java.util.List<? extends String>>
             MAIN_THREAD_ENTITIES = BUILDER
         .comment(
@@ -294,5 +301,6 @@ public final class TessellateNeoForgeConfig {
             FORCE_SERIAL_MODS.get().stream().map(String::valueOf).toList(),
             REPORT_ENDPOINT.get(), REPORT_API_KEY.get());
         Config.configureCompatibilityRules(RULES_ENDPOINT.get(), RULES_API_KEY.get());
+        Config.configureMainThreadOnChunkMiss(MAIN_THREAD_ON_CHUNK_MISS.get());
     }
 }

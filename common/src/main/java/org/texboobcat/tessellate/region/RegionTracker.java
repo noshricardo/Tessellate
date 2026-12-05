@@ -217,10 +217,14 @@ public final class RegionTracker {
     // It cannot fetch one without blocking on the main thread, which is waiting for it, so the
     // only safe response is to stop ticking in parallel.
     public static void reportUnavailableChunk(int chunkX, int chunkZ, Object status) {
-        UNAVAILABLE_CHUNKS.incrementAndGet();
+        recordUnavailableChunk();
         degradeToSerial("unloaded_chunk", "a region worker needed chunk [" + chunkX + ", "
             + chunkZ + "] at status " + status + ", which was not loaded. Fetching it would "
             + "have required the main thread.");
+    }
+
+    public static void recordUnavailableChunk() {
+        UNAVAILABLE_CHUNKS.incrementAndGet();
     }
 
     public static void reset() {

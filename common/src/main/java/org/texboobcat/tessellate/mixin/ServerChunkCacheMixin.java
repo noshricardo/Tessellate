@@ -31,6 +31,7 @@ import org.slf4j.Logger;
 import org.texboobcat.tessellate.Config;
 import org.texboobcat.tessellate.PlatformHooks;
 import org.texboobcat.tessellate.guard.RegionThreadContext;
+import org.texboobcat.tessellate.region.CompatibilityTicks;
 import org.texboobcat.tessellate.region.DeferredMainThreadWork;
 import org.texboobcat.tessellate.region.LevelRegionIndex;
 import org.texboobcat.tessellate.region.MainThreadBoundaries;
@@ -549,6 +550,9 @@ public abstract class ServerChunkCacheMixin implements LevelRegionIndex.Regional
                 ParallelNaturalSpawner.degradeToSerial("unloaded_chunk",
                     "a natural-spawn worker needed unloaded chunk [" + x + ", " + z
                         + "] at status " + status);
+            } else if (Config.mainThreadOnChunkMiss
+                    && CompatibilityTicks.pinCurrentSubjectForUnavailableChunk(x, z, status)) {
+                return null;
             } else {
                 RegionTracker.reportUnavailableChunk(x, z, status);
             }

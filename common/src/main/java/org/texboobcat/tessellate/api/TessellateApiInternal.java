@@ -19,4 +19,18 @@ public final class TessellateApiInternal {
     public static void configureRemoteMainThreadBlockEntities(Collection<String> blockEntityIds) {
         TessellateApi.configureRemoteMainThreadBlockEntities(blockEntityIds);
     }
+
+    public static void registerLearnedMainThreadEntity(
+            net.minecraft.world.entity.EntityType<?> type) {
+        TessellateApi.registerLearnedMainThreadEntity(type);
+    }
+
+    public static void registerLearnedMainThreadBlockEntity(
+            net.minecraft.world.level.block.entity.BlockEntityType<?> type) {
+        TessellateApi.registerLearnedMainThreadBlockEntity(type);
+    }
+
+    public static void clearLearnedMainThreadTypes() {
+        TessellateApi.clearLearnedMainThreadTypes();
+    }
 }
