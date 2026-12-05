@@ -3,9 +3,7 @@ package org.texboobcat.tessellate;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 class ConfigTest {
 
@@ -41,6 +39,7 @@ class ConfigTest {
         assertTrue(Config.directWorkerChunkReads);
         assertTrue(Config.parallelNaturalSpawning);
         assertTrue(Config.asyncRegionLoops);
+        assertTrue(Config.mainThreadOnChunkMiss);
         assertEquals(0, Config.workerThreads);
         assertTrue(Config.threadLocalRandom);
         assertFalse(Config.serializeEntityTicks);
@@ -108,5 +107,12 @@ class ConfigTest {
 
         assertEquals("https://example.invalid/rules", Config.compatibilityRulesEndpoint);
         assertEquals("read-key", Config.compatibilityRulesApiKey);
+    }
+
+    @Test
+    void mainThreadOnChunkMissCanBeDisabled() {
+        Config.configureMainThreadOnChunkMiss(false);
+
+        assertFalse(Config.mainThreadOnChunkMiss);
     }
 }

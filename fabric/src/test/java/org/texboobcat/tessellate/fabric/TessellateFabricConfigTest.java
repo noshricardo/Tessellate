@@ -35,6 +35,10 @@ class TessellateFabricConfigTest {
         assertEquals(java.util.List.of(), input.get("compatibility.mainThreadBlockEntities"));
         assertFalse(values.serializeEntityTicks());
         assertEquals(false, input.get("compatibility.serializeEntityTicks"));
+        assertTrue(TessellateFabricConfig.readMainThreadOnChunkMiss(input));
+        assertEquals(true, input.get("compatibility.mainThreadOnChunkMiss"));
+        input.set("compatibility.mainThreadOnChunkMiss", false);
+        assertFalse(TessellateFabricConfig.readMainThreadOnChunkMiss(input));
         assertFalse(values.strictGuard());
         assertEquals(false, input.get("guard.strict"));
         assertEquals(25.0, input.get("regions.budgetMillis"));

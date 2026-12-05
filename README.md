@@ -222,6 +222,7 @@ The config file is `config/tessellate-common.toml`.
 | `regions.scopedBlockEvents` | `true` | One block event queue per region. Off uses a single serial one. |
 | `compatibility.mainThreadEntities` | `["creaturefeature:toadstool"]` | Entity types that always tick on the main thread. |
 | `compatibility.mainThreadBlockEntities` | `[]` | Block entity types that always tick on the main thread. |
+| `compatibility.mainThreadOnChunkMiss` | `true` | learn a main-thread-only entity/block-entity rule when a worker tick requests an unloaded chunk; skips that tick, while a later miss escalates to serial ticking |
 | `compatibility.serializeEntityTicks` | `false` | Never run two entity ticks at once, while keeping the rest parallel. |
 | `compatibility.forceSerialMods` | `[]` | Mod IDs that turn off parallel ticking when loaded. |
 | `compatibility.rulesEndpoint` | Tessellate's rules table | Where compatibility rules are downloaded from. Blank turns them off. |
@@ -241,6 +242,26 @@ asyncRegionLoops = false
 ```
 
 ### Failure reports and compatibility rules
+Runtime fallbacks always log a suspected mod and source frame locally. Reporting is enabled by
+default and only sends a report when Tessellate encounters a compatibility failure. Set both
+`compatibility.reportEndpoint` and `compatibility.reportApiKey` to `""` to opt out. Reports contain the
+loader/game/mod versions, failure class, failing entity or block-entity type when known, one suspected
+frame, and the loaded mod inventory; they do not contain raw logs, server addresses, world names, or
+player data. Direct client writes to the report and rule tables are denied; ingestion is limited to
+60 reports per source address and 5,000 reports project-wide per hour. Reports remain untrusted and
+must be reviewed before a maintainer promotes a version-scoped compatibility rule.
+
+With `compatibility.mainThreadOnChunkMiss` enabled, a worker chunk miss during an entity or block-entity
+tick pins that type to the main thread for future ticks and saves the rule under
+`config/tessellate/learned-compat.json`. Tessellate skips the tick that encountered the miss and
+announces the new pin in chat. The matching compatibility report and full local stack trace are saved
+under `config/tessellate/compat-reports/`; a later worker miss for an already-learned type escalates to
+the usual serial fallback. Set the option to `false` to retain the previous fallback behavior.
+
+The reporting service is fail-open. If it is unavailable, Minecraft continues starting and running;
+the failed upload is only logged locally. To self-host the service, run
+`supabase/compatibility_reports.sql`, deploy the `tessellate-report` Edge Function, and replace the
+report endpoint and public key with your project's values.
 
 When parallel ticking fails, Tessellate logs the suspected mod and code location and switches to
 serial ticking. By default it also sends a report: the loader, game and mod versions, the failure

@@ -7,6 +7,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.block.entity.BlockEntityType;
+import org.texboobcat.tessellate.Config;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -21,9 +22,10 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 // Every source that can force an entity or block entity type onto the main thread: TessellateApi
-// registrations (by type or by id), the local config lists, the remote compatibility rules and the
-// tessellate:main_thread tags. Read on every entity tick by every worker, so the id sources are
-// merged into one immutable snapshot with a per-type decision cache.
+// registrations (by type or by id), the local config lists, the remote compatibility rules, the
+// tessellate:main_thread tags and the types learned from worker chunk misses. Read on every entity
+// tick by every worker, so the id sources are merged into one immutable snapshot with a per-type
+// decision cache.
 public final class MainThreadTypes {
 
     public static final TagKey<EntityType<?>> ENTITY_TAG =
@@ -31,7 +33,7 @@ public final class MainThreadTypes {
     public static final TagKey<BlockEntityType<?>> BLOCK_ENTITY_TAG = TagKey.create(
         Registries.BLOCK_ENTITY_TYPE, ResourceLocation.fromNamespaceAndPath("tessellate", "main_thread"));
 
-    public enum Source { API, CONFIG, REMOTE, TAG }
+    public enum Source { API, CONFIG, REMOTE, TAG, LEARNED }
 
     // One forced type and why, for /tessellate compat. detail names the registering class for API.
     public record Entry(String kind, String id, Source source, String detail) {
@@ -75,6 +77,19 @@ public final class MainThreadTypes {
         BLOCK_ENTITIES.addApiId(Objects.requireNonNull(id, "id"), caller);
     }
 
+    public static void registerLearnedEntity(EntityType<?> type) {
+        ENTITIES.learned.add(Objects.requireNonNull(type, "type"));
+    }
+
+    public static void registerLearnedBlockEntity(BlockEntityType<?> type) {
+        BLOCK_ENTITIES.learned.add(Objects.requireNonNull(type, "type"));
+    }
+
+    public static void clearLearned() {
+        ENTITIES.learned.clear();
+        BLOCK_ENTITIES.learned.clear();
+    }
+
     public static void configureEntities(Collection<String> ids) {
         ENTITIES.setIds(Source.CONFIG, parseIds(ids));
     }
@@ -113,6 +128,8 @@ public final class MainThreadTypes {
         private final TagKey<T> tag;
         private final Map<T, String> types = new ConcurrentHashMap<>();
         private final Map<ResourceLocation, String> apiIds = new ConcurrentHashMap<>();
+        // Honoured only while compatibility.mainThreadOnChunkMiss is on.
+        private final Set<T> learned = ConcurrentHashMap.newKeySet();
         private volatile Set<ResourceLocation> configIds = Set.of();
         private volatile Set<ResourceLocation> remoteIds = Set.of();
         private volatile Rules<T> rules = new Rules<>(Set.of());
@@ -127,11 +144,15 @@ public final class MainThreadTypes {
             if (this.types.containsKey(type) || this.registry.get().wrapAsHolder(type).is(this.tag)) {
                 return true;
             }
+            if (Config.mainThreadOnChunkMiss && this.learned.contains(type)) {
+                return true;
+            }
             return this.rules.decide(type, this.registry.get());
         }
 
         boolean any() {
             return !this.types.isEmpty() || !this.rules.ids().isEmpty()
+                || (Config.mainThreadOnChunkMiss && !this.learned.isEmpty())
                 || this.registry.get().getTag(this.tag).map(set -> set.size() > 0).orElse(false);
         }
 
@@ -163,6 +184,10 @@ public final class MainThreadTypes {
             this.apiIds.forEach((id, caller) -> out.add(new Entry(this.name, id.toString(), Source.API, caller)));
             this.configIds.forEach(id -> out.add(new Entry(this.name, id.toString(), Source.CONFIG, "")));
             this.remoteIds.forEach(id -> out.add(new Entry(this.name, id.toString(), Source.REMOTE, "")));
+            if (Config.mainThreadOnChunkMiss) {
+                this.learned.forEach(type -> out.add(new Entry(this.name,
+                    String.valueOf(this.registry.get().getKey(type)), Source.LEARNED, "")));
+            }
             this.registry.get().getTag(this.tag).ifPresent(set -> set.forEach(holder -> out.add(new Entry(
                 this.name, holder.unwrapKey().map(key -> key.location().toString()).orElse("?"),
                 Source.TAG, "#" + this.tag.location()))));

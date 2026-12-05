@@ -1,12 +1,15 @@
 package org.texboobcat.tessellate.region;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.entity.TickingBlockEntity;
 import org.texboobcat.tessellate.Config;
+import org.texboobcat.tessellate.LearnedCompatibility;
 import org.texboobcat.tessellate.api.TessellateApi;
 
 import javax.annotation.Nullable;
@@ -16,6 +19,8 @@ import java.util.function.Consumer;
 public final class CompatibilityTicks {
 
     private static final Object ENTITY_TICK_LOCK = new Object();
+    private static final ThreadLocal<TickContext> TICK_CONTEXT =
+            ThreadLocal.withInitial(TickContext::new);
     private static volatile boolean remoteEntitySerialization;
 
     private CompatibilityTicks() {
@@ -43,23 +48,30 @@ public final class CompatibilityTicks {
     }
 
     private static void acceptEntityTick(Entity entity, Consumer<Entity> consumer) {
+        boolean ownsContext = beginTick(entity.getType(), null, null, null);
         try {
             consumer.accept(entity);
         } catch (RuntimeException | Error failure) {
             if (RegionWorkers.isWorkerThread()) {
+                if (failure instanceof RuntimeException && currentTickMissedChunk()) {
+                    return;
+                }
                 String entityTypeId = BuiltInRegistries.ENTITY_TYPE.getKey(
                     entity.getType()).toString();
                 throw entityTickFailure(entityTypeId, failure);
             }
             throw failure;
+        } finally {
+            endTick(ownsContext);
         }
     }
 
-    static RuntimeException entityTickFailure(String entityTypeId, Throwable failure) {
+    public static RuntimeException entityTickFailure(String entityTypeId, Throwable failure) {
         return new TickFailure(entityTypeId, null, failure);
     }
 
-    static RuntimeException blockEntityTickFailure(String blockEntityTypeId, Throwable failure) {
+    public static RuntimeException blockEntityTickFailure(String blockEntityTypeId,
+                                                          Throwable failure) {
         return new TickFailure(null, blockEntityTypeId, failure);
     }
 
@@ -117,13 +129,119 @@ public final class CompatibilityTicks {
         return true;
     }
 
-    // Resolved only once a tick has failed, keeping the lookup off the per-tick path.
+    // Worker ticks only. The block entity is resolved only once a tick has missed a chunk or
+    // failed, keeping the lookup off the per-tick path.
+    public static void tickBlockEntity(Level level, TickingBlockEntity ticker, BlockPos pos) {
+        boolean ownsContext = beginTick(null, level, ticker, pos);
+        try {
+            ticker.tick();
+        } catch (RuntimeException | Error failure) {
+            if (failure instanceof RuntimeException && currentTickMissedChunk()) {
+                return;
+            }
+            throw blockEntityTickFailure(level.getBlockEntity(pos), ticker, failure);
+        } finally {
+            endTick(ownsContext);
+        }
+    }
+
     public static RuntimeException blockEntityTickFailure(@Nullable BlockEntity blockEntity,
                                                           TickingBlockEntity ticker,
                                                           Throwable failure) {
-        String blockEntityTypeId = blockEntity == null ? ticker.getType()
+        return blockEntityTickFailure(blockEntityTypeId(blockEntity, ticker), failure);
+    }
+
+    private static String blockEntityTypeId(@Nullable BlockEntity blockEntity,
+                                            TickingBlockEntity ticker) {
+        return blockEntity == null ? ticker.getType()
             : String.valueOf(BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(blockEntity.getType()));
-        return blockEntityTickFailure(blockEntityTypeId, failure);
+    }
+
+    public static boolean pinCurrentSubjectForUnavailableChunk(int chunkX, int chunkZ,
+                                                               Object status) {
+        if (!Config.mainThreadOnChunkMiss || !RegionWorkers.isWorkerThread()) {
+            return false;
+        }
+        TickContext context = TICK_CONTEXT.get();
+        if (!context.active) {
+            return false;
+        }
+        if (context.missedChunk) {
+            return true;
+        }
+
+        String typeId;
+        LearnedCompatibility.Kind kind;
+        if (context.entityType != null) {
+            kind = LearnedCompatibility.Kind.ENTITY;
+            typeId = BuiltInRegistries.ENTITY_TYPE.getKey(context.entityType).toString();
+        } else if (context.ticker != null && !context.resolving) {
+            kind = LearnedCompatibility.Kind.BLOCK_ENTITY;
+            // The lookup must not report a miss of its own against this tick.
+            context.resolving = true;
+            try {
+                typeId = blockEntityTypeId(context.level.getBlockEntity(context.pos),
+                    context.ticker);
+            } finally {
+                context.resolving = false;
+            }
+        } else {
+            return false;
+        }
+
+        if (!LearnedCompatibility.handleChunkMiss(kind, typeId, chunkX, chunkZ, status)) {
+            return false;
+        }
+        context.missedChunk = true;
+        RegionTracker.recordUnavailableChunk();
+        return true;
+    }
+
+    private static boolean beginTick(@Nullable EntityType<?> entityType, @Nullable Level level,
+                                     @Nullable TickingBlockEntity ticker,
+                                     @Nullable BlockPos pos) {
+        if (!Config.mainThreadOnChunkMiss || !RegionWorkers.isWorkerThread()) {
+            return false;
+        }
+        TickContext context = TICK_CONTEXT.get();
+        if (context.active) {
+            return false;
+        }
+        context.entityType = entityType;
+        context.level = level;
+        context.ticker = ticker;
+        context.pos = pos;
+        context.missedChunk = false;
+        context.active = true;
+        return true;
+    }
+
+    private static void endTick(boolean ownsContext) {
+        if (!ownsContext) {
+            return;
+        }
+        TickContext context = TICK_CONTEXT.get();
+        context.entityType = null;
+        context.level = null;
+        context.ticker = null;
+        context.pos = null;
+        context.missedChunk = false;
+        context.active = false;
+    }
+
+    private static boolean currentTickMissedChunk() {
+        return TICK_CONTEXT.get().active && TICK_CONTEXT.get().missedChunk;
+    }
+
+    private static final class TickContext {
+
+        @Nullable private EntityType<?> entityType;
+        @Nullable private Level level;
+        @Nullable private TickingBlockEntity ticker;
+        @Nullable private BlockPos pos;
+        private boolean resolving;
+        private boolean missedChunk;
+        private boolean active;
     }
 
     private static final class TickFailure extends RuntimeException {
