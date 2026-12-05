@@ -166,22 +166,26 @@ public final class LearnedCompatibility {
             if (savedEntries == null) {
                 return;
             }
-            for (JsonElement element : savedEntries) {
-                if (!element.isJsonObject()) {
-                    continue;
-                }
-                Entry entry = fromJson(element.getAsJsonObject());
-                if (entry == null) {
-                    continue;
-                }
-                String key = key(entry.kind(), entry.typeId());
-                this.entries.put(key, entry);
-                this.firstMissNanos.put(key, LOADED_FROM_DISK);
-                registerLearnedType(entry.kind(), entry.typeId());
-            }
+            registerRules(savedEntries);
         } catch (IOException | RuntimeException failure) {
             LOGGER.warn("tessellate: could not load learned compatibility rules from {}",
                     this.rulesFile, failure);
+        }
+    }
+
+    void registerRules(JsonArray entries) {
+        for (JsonElement element : entries) {
+            if (!element.isJsonObject()) {
+                continue;
+            }
+            Entry entry = fromJson(element.getAsJsonObject());
+            if (entry == null) {
+                continue;
+            }
+            String key = key(entry.kind(), entry.typeId());
+            this.entries.put(key, entry);
+            this.firstMissNanos.put(key, LOADED_FROM_DISK);
+            registerLearnedType(entry.kind(), entry.typeId());
         }
     }
 
