@@ -7,6 +7,8 @@ import com.google.gson.JsonParser;
 import com.google.gson.GsonBuilder;
 import com.mojang.logging.LogUtils;
 import dev.architectury.platform.Platform;
+import net.minecraft.CrashReport;
+import net.minecraft.CrashReportDetail;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import org.slf4j.Logger;
@@ -123,8 +125,7 @@ public final class LearnedCompatibility {
         String issue = report == null
                 ? "### Tessellate compatibility report\n\n" + reason + "\n"
                 : CompatibilityReporter.issueReport(report, reason);
-        StringWriter trace = new StringWriter();
-        failure.printStackTrace(new PrintWriter(trace));
+        String trace = CrashReport.forThrowable(failure, "Compatibility Tick Failure").getExceptionMessage();
         String contents = issue + "\n### Full stack trace\n\n```text\n"
                 + trace + "```\n";
         try {
